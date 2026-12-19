@@ -26,6 +26,8 @@ class SecureStorage(context: Context) {
     fun token(): String? = prefs.getString("api_token", null)
     fun saveKaggleUsername(username: String) { prefs.edit().putString("kaggle_username", username).apply() }
     fun kaggleUsername(): String = prefs.getString("kaggle_username", "").orEmpty()
+    fun saveLastNotebookRef(ref: String?) { prefs.edit().putString("last_notebook_ref", ref).apply() }
+    fun lastNotebookRef(): String = prefs.getString("last_notebook_ref", "").orEmpty()
     fun clear() = prefs.edit().clear().apply()
     fun hasCredentials(): Boolean = token() != null || credentials().second != null
 }
