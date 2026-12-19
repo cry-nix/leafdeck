@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 data class KagglePushResult(val ref: String, val version: String, val url: String)
 
 class KaggleRepository(private val storage: SecureStorage) {
+    private val mcp by lazy { KaggleMcpClient(storage) }
     private fun api(): KaggleApi {
         val auth = Interceptor { chain ->
             val request = chain.request().newBuilder().apply {
@@ -106,6 +107,24 @@ class KaggleRepository(private val storage: SecureStorage) {
         require(parts.size == 2) { "Notebook reference must look like owner/notebook-slug." }
         val response = api().kernelStatus(parts[0], parts[1])
         requireSuccess(response).string()
+    }
+
+    suspend fun pullNotebook(ref: String): Result<DeckNotebook> = runCatching {
+        val parts = ref.trim().split("/")
+        require(parts.size == 2) { "Notebook reference must be owner/slug." }
+        mcp.getNotebook(parts[0], parts[1])
+    }
+
+    suspend fun notebookSessionOutput(ref: String): Result<KaggleSessionOutput> = runCatching {
+        val parts = ref.trim().split("/")
+        require(parts.size == 2) { "Notebook reference must be owner/slug." }
+        mcp.sessionOutput(parts[0], parts[1])
+    }
+
+    suspend fun startInteractiveSession(ref: String, machine: String): Result<String> = runCatching {
+        val parts = ref.trim().split("/")
+        require(parts.size == 2) { "Notebook reference must be owner/slug." }
+        mcp.createInteractiveSession(parts[0], parts[1], machine)
     }
 
     suspend fun datasets(): Result<String> = runCatching {
