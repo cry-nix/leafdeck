@@ -13,6 +13,10 @@ Leaf Deck is an Android-first companion for Kaggle notebooks and remote training
 - Select CPU, NvidiaTeslaT4, or TpuV5E8 when submitting.
 - Browse the signed-in user's notebooks and datasets.
 - WorkManager-based background status checks and completion notifications.
+- Pull remote notebook source into a separate local copy through Kaggle MCP.
+- Fetch saved run logs and enumerate notebook output artifacts through Kaggle MCP.
+- Queue output artifact downloads into Android Downloads.
+- Embedded Kaggle notebook editor for persistent Jupyter sessions and cell-by-cell execution.
 
 ## Important execution behavior
 
