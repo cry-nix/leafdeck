@@ -61,6 +61,7 @@ jobs:
           mkdir -p "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data"
           cp .github/patches/KaggleApi.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleApi.kt"
           cp .github/patches/KaggleRepository.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleRepository.kt"
+          cp .github/patches/KaggleMcpClient.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleMcpClient.kt"
 
       - name: Apply redesigned native UI
         shell: bash
