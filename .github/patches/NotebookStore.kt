@@ -61,7 +61,7 @@ fun decodeNotebookIpynb(json: String, fallbackTitle: String): DeckNotebook {
                 rawSource.isJsonArray -> rawSource.asJsonArray.joinToString("") { it.asString }
                 else -> rawSource.asString
             }
-            val outputText = item.getAsJsonArray("outputs")?.joinToString("\\n") { outputRaw ->
+            val outputText = item.getAsJsonArray("outputs")?.joinToString("\n") { outputRaw ->
                 val output = outputRaw.asJsonObject
                 val type = output.get("output_type")?.asString.orEmpty()
                 when (type) {
