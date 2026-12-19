@@ -132,7 +132,7 @@ class KaggleMcpClient(private val storage: SecureStorage) {
             val item = raw.asJsonObject
             KaggleOutputFile(item.get("file_name")?.asString.orEmpty(), item.get("url")?.asString.orEmpty())
         }.orEmpty()
-        KaggleSessionOutput(data.get("log")?.takeIf { !it.isJsonNull }?.asString.orEmpty(), files)
+        return KaggleSessionOutput(data.get("log")?.takeIf { !it.isJsonNull }?.asString.orEmpty(), files)
     }
 
     suspend fun createInteractiveSession(owner: String, slug: String, machine: String): String {
