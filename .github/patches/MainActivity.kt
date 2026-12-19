@@ -326,7 +326,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
             }
         }
         Button(
-            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kaggle.com/code"))) },
+            onClick = { val url = current.kaggleRef?.let { "https://www.kaggle.com/code/$it" } ?: "https://www.kaggle.com/code"; context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Bg)
         ) {
