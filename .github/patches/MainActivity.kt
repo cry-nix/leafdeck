@@ -1,6 +1,9 @@
 package com.leafai.leafdeck
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,6 +31,7 @@ import com.leafai.leafdeck.data.SecureStorage
 import com.leafai.leafdeck.data.NotebookStore
 import com.leafai.leafdeck.data.DeckNotebook
 import com.leafai.leafdeck.data.NotebookCell
+import com.leafai.leafdeck.data.KaggleBackgroundMonitor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
@@ -176,6 +181,10 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository) {
             }.onFailure { message = "Import failed: ${it.message}" }
         }
     }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) current.kaggleRef?.let { ref -> KaggleBackgroundMonitor.start(context, ref); message = "Background run monitoring enabled for $ref" }
+        else message = "Notification permission was not granted; monitoring can still run without alerts."
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ipynb+json")) { uri ->
         if (uri != null) {
             runCatching {
@@ -255,6 +264,17 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository) {
             OutlinedButton(enabled = !publishing, onClick = {
                 scope.launch { publishing = true; repo.kernelStatus(ref).fold(onSuccess = { message = "Kaggle status: " + it }, onFailure = { message = "Status check failed: " + it.message }); publishing = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Refresh remote run status") }
+            OutlinedButton(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        KaggleBackgroundMonitor.start(context, ref)
+                        message = "Background monitoring enabled. Kaggle keeps the remote run running if you leave the app."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Icon(Icons.Default.NotificationsActive, null); Text(" Monitor in background") }
         }
         Text(message, color = Green, fontSize = 12.sp)
         current.cells.forEachIndexed { index, cell ->
