@@ -301,7 +301,26 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                         placeholder = { Text(if (cell.type == "markdown") "Write Markdown…" else "Write Python…") }
                     )
                     if (cell.type == "code") {
-                        Text("Not run yet · submit the notebook to Kaggle to execute", color = Muted, fontSize = 11.sp)
+                        Text("Runs this cell and all cells above it in a fresh Kaggle run.", color = Muted, fontSize = 11.sp)
+                        OutlinedButton(
+                            enabled = !publishing && kaggleOwner.isNotBlank() && current.title.trim().length >= 5,
+                            onClick = {
+                                scope.launch {
+                                    publishing = true
+                                    message = "Submitting cells 1–${index + 1} to Kaggle…"
+                                    val executable = current.copy(cells = current.cells.take(index + 1))
+                                    repo.pushNotebook(executable, kaggleOwner, if (accelerator == "CPU") "" else accelerator).fold(
+                                        onSuccess = { result ->
+                                            persist(current.copy(kaggleRef = result.ref))
+                                            message = "Cell range submitted · ${result.ref} · version ${result.version}"
+                                        },
+                                        onFailure = { message = "Cell run failed: ${it.message}" }
+                                    )
+                                    publishing = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Icon(Icons.Default.PlayArrow, null); Text(" Run through this cell on Kaggle") }
                     }
                 }
             }
@@ -313,7 +332,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
         ) {
             Icon(Icons.Default.OpenInBrowser, null); Text(" Open Kaggle interactive session")
         }
-        Text("Notebooks are stored privately on this device and can be imported/exported as standard .ipynb files. Remote execution, accelerator selection and run monitoring are being connected separately; this editor does not fake cell execution.", color = Muted, fontSize = 12.sp)
+        Text("Cell runs submit a new Kaggle version containing all cells up to the selected cell. Kaggle executes that prefix from a clean session; this is not a persistent live Jupyter kernel. The full notebook remains saved locally.", color = Muted, fontSize = 12.sp)
     }
 }
 
