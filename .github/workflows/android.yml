@@ -72,9 +72,11 @@ jobs:
           cp .github/patches/SecureStorage.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/SecureStorage.kt"
           cp .github/patches/app-build.gradle.kts "$PROJECT_DIR/app/build.gradle.kts"
           cp .github/patches/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          mkdir -p "$PROJECT_DIR/app/src/test/java/com/leafai/leafdeck/data"
+          cp .github/patches/NotebookStoreTest.kt "$PROJECT_DIR/app/src/test/java/com/leafai/leafdeck/data/NotebookStoreTest.kt"
 
       - name: Build debug APK
-        run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace assembleDebug
+        run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
