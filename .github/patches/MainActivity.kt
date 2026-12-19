@@ -179,7 +179,6 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
     var publishing by remember { mutableStateOf(false) }
     var remoteLog by remember { mutableStateOf("") }
     var remoteFiles by remember { mutableStateOf(emptyList<com.leafai.leafdeck.data.KaggleOutputFile>()) }
-    var sessionMessage by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun persist(updated: DeckNotebook) {
@@ -334,18 +333,6 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                 }
             }
             OutlinedButton(enabled = !publishing, onClick = {
-                scope.launch {
-                    publishing = true
-                    sessionMessage = "Requesting a Kaggle interactive session…"
-                    repo.startInteractiveSession(ref, if (accelerator == "CPU") "" else accelerator).fold(
-                        onSuccess = { sessionMessage = "Kaggle accepted the interactive-session request. Open the notebook editor to interact with its live Jupyter session. Operation: " + it.take(500) },
-                        onFailure = { sessionMessage = "Session request failed: ${it.message}" }
-                    )
-                    publishing = false
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayCircle, null); Text(" Start Kaggle interactive session") }
-            if (sessionMessage.isNotBlank()) Text(sessionMessage, color = Muted, fontSize = 11.sp)
-            OutlinedButton(enabled = !publishing, onClick = {
                 scope.launch { publishing = true; repo.kernelStatus(ref).fold(onSuccess = { message = "Kaggle status: " + it }, onFailure = { message = "Status check failed: " + it.message }); publishing = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Refresh remote run status") }
             OutlinedButton(
@@ -401,7 +388,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Icon(Icons.Default.PlayArrow, null); Text(" Run through this cell on Kaggle") }
+                        ) { Icon(Icons.Default.PlayArrow, null); Text(" Submit cell prefix (fresh run)") }
                     }
                 }
             }
