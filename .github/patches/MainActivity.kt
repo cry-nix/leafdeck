@@ -109,7 +109,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                         }
                     }
                 }
-                Page.Notebook -> NotebookEditor(notebookStore, repo)
+                Page.Notebook -> NotebookEditor(notebookStore, repo, storage)
                 Page.Jobs -> {
                     Text("Training & jobs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Kaggle notebook versions and run information.", color = Muted)
@@ -151,7 +151,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
 }
 
 @Composable
-private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository) {
+private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage: SecureStorage) {
     val context = LocalContext.current
     var notebooks by remember { mutableStateOf(store.list()) }
     var current by remember {
@@ -159,7 +159,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository) {
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Saved on this device") }
-    var kaggleOwner by remember { mutableStateOf("") }
+    var kaggleOwner by remember { mutableStateOf(storage.kaggleUsername()) }
     var accelerator by remember { mutableStateOf("CPU") }
     var acceleratorMenu by remember { mutableStateOf(false) }
     var publishing by remember { mutableStateOf(false) }
@@ -241,7 +241,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository) {
                 Icon(Icons.Default.FileDownload, null); Text(" Export")
             }
         }
-        OutlinedTextField(value = kaggleOwner, onValueChange = { kaggleOwner = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kaggle username (for publishing)") }, singleLine = true)
+        OutlinedTextField(value = kaggleOwner, onValueChange = { kaggleOwner = it; storage.saveKaggleUsername(it.trim()) }, modifier = Modifier.fillMaxWidth(), label = { Text("Kaggle username (for publishing)") }, singleLine = true)
         Box {
             OutlinedButton(onClick = { acceleratorMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Accelerator: $accelerator", modifier = Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null) }
             DropdownMenu(expanded = acceleratorMenu, onDismissRequest = { acceleratorMenu = false }) {
