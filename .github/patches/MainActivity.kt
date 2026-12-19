@@ -23,6 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
 import com.google.gson.JsonParser
 import com.google.gson.JsonObject
@@ -59,7 +64,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Page(val label: String) { Home("Home"), Notebook("Notebook"), Jobs("Jobs"), Data("Data"), Compute("Compute") }
+private enum class Page(val label: String) { Home("Home"), Notebook("Notebook"), Live("Live"), Jobs("Jobs"), Data("Data"), Compute("Compute") }
 
 @Composable
 private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebookStore: NotebookStore) {
@@ -79,6 +84,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                     val icon = when (p) {
                         Page.Home -> Icons.Default.Home
                         Page.Notebook -> Icons.Default.Code
+                        Page.Live -> Icons.Default.Web
                         Page.Jobs -> Icons.Default.Terminal
                         Page.Data -> Icons.Default.Storage
                         Page.Compute -> Icons.Default.Memory
@@ -115,6 +121,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                     }
                 }
                 Page.Notebook -> NotebookEditor(notebookStore, repo, storage)
+                Page.Live -> KaggleLiveEditor(storage.lastNotebookRef(), storage)
                 Page.Jobs -> {
                     Text("Training & jobs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Kaggle notebook versions and run information.", color = Muted)
@@ -177,6 +184,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
 
     fun persist(updated: DeckNotebook) {
         current = store.save(updated)
+        updated.kaggleRef?.let { storage.saveLastNotebookRef(it) }
         notebooks = store.list()
         message = "Saved on this device"
     }
@@ -263,7 +271,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                 publishing = true
                 message = "Submitting notebook version to Kaggle…"
                 repo.pushNotebook(current, kaggleOwner, if (accelerator == "CPU") "" else accelerator).fold(
-                    onSuccess = { result -> persist(current.copy(kaggleRef = result.ref)); message = "Submitted " + result.ref + " · version " + result.version },
+                    onSuccess = { result -> persist(current.copy(kaggleRef = result.ref)); storage.saveLastNotebookRef(result.ref); message = "Submitted " + result.ref + " · version " + result.version },
                     onFailure = { message = "Publish failed: " + it.message }
                 )
                 publishing = false
@@ -279,6 +287,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                         onSuccess = { remote ->
                             val localCopy = remote.copy(id = UUID.randomUUID().toString())
                             persist(localCopy)
+                            storage.saveLastNotebookRef(ref)
                             message = "Pulled remote notebook as a new local copy. Your previous draft was preserved."
                         },
                         onFailure = { message = "Pull failed: ${it.message}" }
@@ -383,6 +392,7 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                                     repo.pushNotebook(executable, kaggleOwner, if (accelerator == "CPU") "" else accelerator).fold(
                                         onSuccess = { result ->
                                             persist(current.copy(kaggleRef = result.ref))
+                                            storage.saveLastNotebookRef(result.ref)
                                             message = "Cell range submitted · ${result.ref} · version ${result.version}"
                                         },
                                         onFailure = { message = "Cell run failed: ${it.message}" }
@@ -404,6 +414,69 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
             Icon(Icons.Default.OpenInBrowser, null); Text(" Open Kaggle interactive session")
         }
         Text("Cell runs submit a new Kaggle version containing all cells up to the selected cell. Kaggle executes that prefix from a clean session; this is not a persistent live Jupyter kernel. The full notebook remains saved locally.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+
+
+@Composable
+private fun KaggleLiveEditor(defaultRef: String, storage: SecureStorage) {
+    val context = LocalContext.current
+    var ref by remember { mutableStateOf(defaultRef) }
+    var target by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Live Kaggle notebook", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Use Kaggle's own Jupyter editor inside Leaf Deck for a persistent session: cells share variables and outputs until the session ends.", color = Muted, fontSize = 12.sp)
+        OutlinedTextField(
+            value = ref,
+            onValueChange = { ref = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Notebook reference · owner/slug") },
+            singleLine = true
+        )
+        Button(
+            enabled = ref.matches(Regex("[A-Za-z0-9_-]{2,50}/[A-Za-z0-9_-]{2,100}")),
+            onClick = {
+                storage.saveLastNotebookRef(ref.trim())
+                target = "https://www.kaggle.com/code/${ref.trim()}"
+                loading = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Icon(Icons.Default.OpenInBrowser, null); Text(" Open live notebook editor") }
+        Text("Sign in to Kaggle inside the embedded browser if prompted. Kaggle controls the live kernel, accelerator allocation, and session lifetime.", color = Muted, fontSize = 11.sp)
+        target?.let { url ->
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(620.dp),
+                factory = { viewContext ->
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    WebView(viewContext).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.javaScriptCanOpenWindowsAutomatically = false
+                        settings.setSupportMultipleWindows(false)
+                        settings.safeBrowsingEnabled = true
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                                val host = request.url.host.orEmpty()
+                                return if (host == "kaggle.com" || host.endsWith(".kaggle.com")) {
+                                    false
+                                } else {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                                    true
+                                }
+                            }
+                            override fun onPageFinished(view: WebView, url: String) {
+                                loading = false
+                            }
+                        }
+                        loadUrl(url)
+                    }
+                },
+                update = { view -> if (view.url != url && loading) view.loadUrl(url) }
+            )
+        }
     }
 }
 
