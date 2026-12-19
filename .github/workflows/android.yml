@@ -62,6 +62,12 @@ jobs:
           cp .github/patches/KaggleApi.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleApi.kt"
           cp .github/patches/KaggleRepository.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleRepository.kt"
 
+      - name: Apply redesigned native UI
+        shell: bash
+        run: |
+          cp .github/patches/MainActivity.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/MainActivity.kt"
+          cp .github/patches/Models.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/domain/Models.kt"
+
       - name: Build debug APK
         run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace assembleDebug
 
