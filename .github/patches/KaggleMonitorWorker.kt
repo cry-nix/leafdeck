@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.google.gson.JsonParser
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
@@ -36,11 +37,13 @@ class KaggleMonitorWorker(context: Context, params: WorkerParameters) : Coroutin
         val ref = inputData.getString("kernel_ref") ?: return Result.failure()
         val statusResult = KaggleRepository(SecureStorage(applicationContext)).kernelStatus(ref)
         val status = statusResult.getOrElse { return Result.retry() }
-        val normalized = status.uppercase()
-        val finished = listOf("COMPLETE", "COMPLETED", "ERROR", "ERRORED", "FAILED", "CANCELLED").any { normalized.contains(it) }
+        val state = runCatching {
+            JsonParser.parseString(status).asJsonObject.get("status")?.asString ?: status
+        }.getOrDefault(status).uppercase()
+        val finished = state in setOf("COMPLETE", "COMPLETED", "ERROR", "ERRORED", "FAILED", "CANCELLED")
 
         if (finished) {
-            showNotification(ref, status)
+            showNotification(ref, state)
         } else {
             val next = OneTimeWorkRequestBuilder<KaggleMonitorWorker>()
                 .setInputData(workDataOf("kernel_ref" to ref))
