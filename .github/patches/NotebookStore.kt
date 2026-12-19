@@ -47,7 +47,10 @@ class NotebookStore(context: Context) {
 
     fun toIpynb(notebook: DeckNotebook): String = encodeNotebookIpynb(notebook)
 
-    fun fromIpynb(json: String, fallbackTitle: String): DeckNotebook {
+    fun fromIpynb(json: String, fallbackTitle: String): DeckNotebook = decodeNotebookIpynb(json, fallbackTitle)
+}
+fun decodeNotebookIpynb(json: String, fallbackTitle: String): DeckNotebook {
+
         val root = JsonParser.parseString(json).asJsonObject
         require(root.has("cells")) { "This file is not a valid Jupyter notebook." }
         val cells = root.getAsJsonArray("cells").map { raw ->
@@ -64,8 +67,9 @@ class NotebookStore(context: Context) {
             )
         }
         return DeckNotebook(title = fallbackTitle.removeSuffix(".ipynb"), cells = cells.ifEmpty { listOf(NotebookCell()) })
-    }
+    
 }
+
 
 fun encodeNotebookIpynb(notebook: DeckNotebook): String {
     val gson = GsonBuilder().setPrettyPrinting().create()
