@@ -81,7 +81,7 @@ class KaggleRepository(private val storage: SecureStorage) {
             addProperty("enableGpu", accelerator.startsWith("Nvidia"))
             addProperty("enableTpu", accelerator.startsWith("Tpu"))
             addProperty("enableInternet", true)
-            addProperty("machineShape", accelerator)
+            if (accelerator.isNotBlank()) addProperty("machineShape", accelerator)
             add("datasetDataSources", com.google.gson.JsonArray())
             add("competitionDataSources", com.google.gson.JsonArray())
             add("kernelDataSources", com.google.gson.JsonArray())
