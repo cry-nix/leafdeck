@@ -116,7 +116,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                     Text("Training & jobs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Kaggle notebook versions and run information.", color = Muted)
                     Button(enabled = !busy, onClick = { scope.launch { busy = true; kernels = repo.kernels().fold({ it }, { "Kaggle error: ${it.message}" }); busy = false } }) { Icon(Icons.Default.Refresh, null); Text(" Refresh notebooks") }
-                    KernelListPanel(kernels)
+                    KernelListPanel(kernels, repo)
                 }
                 Page.Data -> {
                     Text("Datasets & outputs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -338,8 +338,9 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
 
 
 @Composable
-private fun KernelListPanel(raw: String) {
+private fun KernelListPanel(raw: String, repo: KaggleRepository) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val root = remember(raw) { runCatching { JsonParser.parseString(raw) }.getOrNull() }
     val array = remember(root) {
         when {
@@ -364,6 +365,7 @@ private fun KernelListPanel(raw: String) {
                 val ref = item.stringValue("ref") ?: item.stringValue("kernelRef") ?: ""
                 val title = item.stringValue("title") ?: ref.ifBlank { "Untitled Kaggle notebook" }
                 val language = item.stringValue("language") ?: "Python"
+                var remoteStatus by remember(ref) { mutableStateOf("Status not checked") }
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
                         if (ref.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kaggle.com/code/$ref")))
@@ -375,6 +377,18 @@ private fun KernelListPanel(raw: String) {
                         Text(title, fontWeight = FontWeight.SemiBold)
                         Text(ref.ifBlank { "Notebook reference unavailable" }, color = Green, fontSize = 12.sp)
                         Text(language, color = Muted, fontSize = 11.sp)
+                        Text(remoteStatus, color = Muted, fontSize = 11.sp)
+                        if (ref.isNotBlank()) {
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    remoteStatus = "Checking…"
+                                    repo.kernelStatus(ref).fold(
+                                        onSuccess = { remoteStatus = it },
+                                        onFailure = { remoteStatus = "Status error: " + it.message }
+                                    )
+                                }
+                            }) { Icon(Icons.Default.Refresh, null); Text(" Check run status") }
+                        }
                     }
                 }
             }
