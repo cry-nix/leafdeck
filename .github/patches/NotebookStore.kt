@@ -18,9 +18,7 @@ data class NotebookCell(
 data class DeckNotebook(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "Untitled notebook",
-    val cells: List<NotebookCell> = listOf(
-        NotebookCell(source = "import numpy as np\nprint('Hello from Leaf Deck')")
-    ),
+    val cells: List<NotebookCell> = listOf(NotebookCell(source = "import numpy as np\nprint('Hello from Leaf Deck')")),
     val kaggleRef: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -45,44 +43,10 @@ class NotebookStore(context: Context) {
         return updated
     }
 
-    fun delete(id: String) {
-        File(directory, "$id.json").delete()
-    }
+    fun delete(id: String) { File(directory, "$id.json").delete() }
 
     fun toIpynb(notebook: DeckNotebook): String = encodeNotebookIpynb(notebook)
-}
 
-fun encodeNotebookIpynb(notebook: DeckNotebook): String {
-        val root = JsonObject()
-        root.addProperty("nbformat", 4)
-        root.addProperty("nbformat_minor", 5)
-        val metadata = JsonObject()
-        metadata.add("kernelspec", JsonObject().apply {
-            addProperty("display_name", "Python 3")
-            addProperty("language", "python")
-            addProperty("name", "python3")
-        })
-        metadata.add("language_info", JsonObject().apply { addProperty("name", "python") })
-        root.add("metadata", metadata)
-        val cells = JsonArray()
-        notebook.cells.forEach { cell ->
-            val item = JsonObject()
-            item.addProperty("cell_type", if (cell.type == "markdown") "markdown" else "code")
-            item.add("metadata", JsonObject())
-            val source = JsonArray()
-            cell.source.split(Regex("(?<=\\n)")).forEach { source.add(it) }
-            item.add("source", source)
-            if (cell.type == "code") {
-                item.addProperty("execution_count", null as String?)
-                item.add("outputs", JsonArray())
-            }
-            cells.add(item)
-        }
-        root.add("cells", cells)
-        return gson.toJson(root)
-    }
-
-class NotebookImportParser {
     fun fromIpynb(json: String, fallbackTitle: String): DeckNotebook {
         val root = JsonParser.parseString(json).asJsonObject
         require(root.has("cells")) { "This file is not a valid Jupyter notebook." }
@@ -101,4 +65,35 @@ class NotebookImportParser {
         }
         return DeckNotebook(title = fallbackTitle.removeSuffix(".ipynb"), cells = cells.ifEmpty { listOf(NotebookCell()) })
     }
+}
+
+fun encodeNotebookIpynb(notebook: DeckNotebook): String {
+    val gson = GsonBuilder().setPrettyPrinting().create()
+    val root = JsonObject()
+    root.addProperty("nbformat", 4)
+    root.addProperty("nbformat_minor", 5)
+    val metadata = JsonObject()
+    metadata.add("kernelspec", JsonObject().apply {
+        addProperty("display_name", "Python 3")
+        addProperty("language", "python")
+        addProperty("name", "python3")
+    })
+    metadata.add("language_info", JsonObject().apply { addProperty("name", "python") })
+    root.add("metadata", metadata)
+    val cells = JsonArray()
+    notebook.cells.forEach { cell ->
+        val item = JsonObject()
+        item.addProperty("cell_type", if (cell.type == "markdown") "markdown" else "code")
+        item.add("metadata", JsonObject())
+        val source = JsonArray()
+        cell.source.split(Regex("(?<=\\n)")).forEach { source.add(it) }
+        item.add("source", source)
+        if (cell.type == "code") {
+            item.addProperty("execution_count", null as String?)
+            item.add("outputs", JsonArray())
+        }
+        cells.add(item)
+    }
+    root.add("cells", cells)
+    return gson.toJson(root)
 }
