@@ -1,8 +1,11 @@
 package com.leafai.leafdeck.data
 
+import com.google.gson.JsonObject
 import okhttp3.ResponseBody
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -19,6 +22,12 @@ interface KaggleApi {
         @Query("pageSize") pageSize: Int = 20
     ): Response<ResponseBody>
 
-    @GET("kernels/status/{ref}")
-    suspend fun kernelStatus(@Path("ref") ref: String): Response<ResponseBody>
+    @POST("kernels/push")
+    suspend fun pushKernel(@Body request: JsonObject): Response<ResponseBody>
+
+    @GET("kernels/status/{owner}/{slug}")
+    suspend fun kernelStatus(
+        @Path("owner") owner: String,
+        @Path("slug") slug: String
+    ): Response<ResponseBody>
 }
