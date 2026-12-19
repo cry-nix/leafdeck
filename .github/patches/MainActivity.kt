@@ -367,6 +367,12 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
                         placeholder = { Text(if (cell.type == "markdown") "Write Markdown…" else "Write Python…") }
                     )
+                    if (cell.output.isNotBlank()) {
+                        Text("SAVED OUTPUT", color = Green, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Card(colors = CardDefaults.cardColors(containerColor = Bg)) {
+                            Text(cell.output, Modifier.fillMaxWidth().padding(10.dp), color = Muted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        }
+                    }
                     if (cell.type == "code") {
                         Text("Runs this cell and all cells above it in a fresh Kaggle run.", color = Muted, fontSize = 11.sp)
                         OutlinedButton(
