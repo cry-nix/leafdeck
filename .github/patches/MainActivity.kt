@@ -5,6 +5,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
+import android.app.DownloadManager
+import android.os.Environment
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -37,6 +39,7 @@ import com.leafai.leafdeck.data.KaggleBackgroundMonitor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 private val Bg = Color(0xFF0D1511)
 private val Panel = Color(0xFF17231C)
@@ -167,6 +170,9 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
     var accelerator by remember { mutableStateOf("CPU") }
     var acceleratorMenu by remember { mutableStateOf(false) }
     var publishing by remember { mutableStateOf(false) }
+    var remoteLog by remember { mutableStateOf("") }
+    var remoteFiles by remember { mutableStateOf(emptyList<com.leafai.leafdeck.data.KaggleOutputFile>()) }
+    var sessionMessage by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun persist(updated: DeckNotebook) {
@@ -265,6 +271,71 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Bg)) { Icon(Icons.Default.CloudUpload, null); Text(if (publishing) "Submitting…" else " Save & run on Kaggle") }
         current.kaggleRef?.let { ref ->
             Text("Linked Kaggle notebook: $ref", color = Green, fontSize = 12.sp)
+            OutlinedButton(enabled = !publishing, onClick = {
+                scope.launch {
+                    publishing = true
+                    message = "Pulling notebook source from Kaggle…"
+                    repo.pullNotebook(ref).fold(
+                        onSuccess = { remote ->
+                            val localCopy = remote.copy(id = UUID.randomUUID().toString())
+                            persist(localCopy)
+                            message = "Pulled remote notebook as a new local copy. Your previous draft was preserved."
+                        },
+                        onFailure = { message = "Pull failed: ${it.message}" }
+                    )
+                    publishing = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.CloudDownload, null); Text(" Pull remote notebook as copy") }
+            OutlinedButton(enabled = !publishing, onClick = {
+                scope.launch {
+                    publishing = true
+                    message = "Fetching Kaggle run logs and output files…"
+                    repo.notebookSessionOutput(ref).fold(
+                        onSuccess = { output ->
+                            remoteLog = output.log
+                            remoteFiles = output.files
+                            message = "Loaded logs and ${output.files.size} output file(s)."
+                        },
+                        onFailure = { message = "Output fetch failed: ${it.message}" }
+                    )
+                    publishing = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.ReceiptLong, null); Text(" Refresh logs & output files") }
+            if (remoteLog.isNotBlank()) {
+                Text("RUN LOG", color = Green, fontWeight = FontWeight.Bold)
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Text(remoteLog, Modifier.fillMaxWidth().padding(12.dp), color = Muted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+            }
+            if (remoteFiles.isNotEmpty()) {
+                Text("OUTPUT FILES", color = Green, fontWeight = FontWeight.Bold)
+                remoteFiles.forEach { file ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(file.name, Modifier.weight(1f), color = Muted, fontSize = 12.sp)
+                        IconButton(enabled = file.url.startsWith("https://"), onClick = {
+                            val request = DownloadManager.Request(Uri.parse(file.url))
+                                .setTitle(file.name)
+                                .setDescription("Downloading Kaggle notebook output")
+                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, file.name.substringAfterLast('/'))
+                            (context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                            message = "Download queued: ${file.name}"
+                        }) { Icon(Icons.Default.Download, null, tint = Green) }
+                    }
+                }
+            }
+            OutlinedButton(enabled = !publishing, onClick = {
+                scope.launch {
+                    publishing = true
+                    sessionMessage = "Requesting a Kaggle interactive session…"
+                    repo.startInteractiveSession(ref, if (accelerator == "CPU") "" else accelerator).fold(
+                        onSuccess = { sessionMessage = "Kaggle accepted the interactive-session request. Open the notebook editor to interact with its live Jupyter session. Operation: " + it.take(500) },
+                        onFailure = { sessionMessage = "Session request failed: ${it.message}" }
+                    )
+                    publishing = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayCircle, null); Text(" Start Kaggle interactive session") }
+            if (sessionMessage.isNotBlank()) Text(sessionMessage, color = Muted, fontSize = 11.sp)
             OutlinedButton(enabled = !publishing, onClick = {
                 scope.launch { publishing = true; repo.kernelStatus(ref).fold(onSuccess = { message = "Kaggle status: " + it }, onFailure = { message = "Status check failed: " + it.message }); publishing = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Refresh remote run status") }
