@@ -141,7 +141,7 @@ class KaggleMcpClient(private val storage: SecureStorage) {
             addProperty("language", "python")
             addProperty("kernel_type", "notebook")
             addProperty("docker_image", "")
-            addProperty("machine_shape", machine)
+            addProperty("machine_shape", machine.ifBlank { "None" })
             addProperty("enable_internet", true)
         })
         return result.toString()
