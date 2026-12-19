@@ -76,7 +76,7 @@ jobs:
           cp .github/patches/NotebookStoreTest.kt "$PROJECT_DIR/app/src/test/java/com/leafai/leafdeck/data/NotebookStoreTest.kt"
 
       - name: Build debug APK
-        run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace testDebugUnitTest assembleDebug
+        run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
