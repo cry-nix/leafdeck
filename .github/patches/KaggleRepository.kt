@@ -74,7 +74,7 @@ class KaggleRepository(private val storage: SecureStorage) {
         val request = JsonObject().apply {
             addProperty("slug", "$owner/$slug")
             addProperty("newTitle", title)
-            addProperty("text", NotebookJson.encode(notebook))
+            addProperty("text", encodeNotebookIpynb(notebook))
             addProperty("language", "python")
             addProperty("kernelType", "notebook")
             addProperty("isPrivate", true)
@@ -114,6 +114,3 @@ class KaggleRepository(private val storage: SecureStorage) {
     }
 }
 
-private object NotebookJson {
-    fun encode(notebook: DeckNotebook): String = NotebookStoreSerializer.encode(notebook)
-}
