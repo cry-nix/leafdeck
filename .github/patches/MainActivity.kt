@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.google.gson.JsonParser
+import com.google.gson.JsonObject
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -114,7 +116,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                     Text("Training & jobs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Kaggle notebook versions and run information.", color = Muted)
                     Button(enabled = !busy, onClick = { scope.launch { busy = true; kernels = repo.kernels().fold({ it }, { "Kaggle error: ${it.message}" }); busy = false } }) { Icon(Icons.Default.Refresh, null); Text(" Refresh notebooks") }
-                    DataPanel(kernels)
+                    KernelListPanel(kernels)
                 }
                 Page.Data -> {
                     Text("Datasets & outputs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -314,6 +316,55 @@ private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository, storage
         Text("Notebooks are stored privately on this device and can be imported/exported as standard .ipynb files. Remote execution, accelerator selection and run monitoring are being connected separately; this editor does not fake cell execution.", color = Muted, fontSize = 12.sp)
     }
 }
+
+
+@Composable
+private fun KernelListPanel(raw: String) {
+    val context = LocalContext.current
+    val root = remember(raw) { runCatching { JsonParser.parseString(raw) }.getOrNull() }
+    val array = remember(root) {
+        when {
+            root == null -> null
+            root.isJsonArray -> root.asJsonArray
+            root.isJsonObject -> {
+                val obj = root.asJsonObject
+                listOf("kernels", "data", "results", "items").firstNotNullOfOrNull { key ->
+                    obj.get(key)?.takeIf { it.isJsonArray }?.asJsonArray
+                }
+            }
+            else -> null
+        }
+    }
+    if (array == null || array.size() == 0) {
+        DataPanel(if (raw == "Not loaded yet.") raw else "No notebook entries could be parsed from this response.\n\n$raw")
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${array.size()} notebooks", color = Green, fontWeight = FontWeight.Bold)
+            array.forEach { element ->
+                val item = element.asJsonObject
+                val ref = item.stringValue("ref") ?: item.stringValue("kernelRef") ?: ""
+                val title = item.stringValue("title") ?: ref.ifBlank { "Untitled Kaggle notebook" }
+                val language = item.stringValue("language") ?: "Python"
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        if (ref.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kaggle.com/code/$ref")))
+                    },
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(title, fontWeight = FontWeight.SemiBold)
+                        Text(ref.ifBlank { "Notebook reference unavailable" }, color = Green, fontSize = 12.sp)
+                        Text(language, color = Muted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun JsonObject.stringValue(key: String): String? =
+    get(key)?.takeIf { !it.isJsonNull }?.let { runCatching { it.asString }.getOrNull() }
 
 @Composable
 private fun DataPanel(value: String) {
