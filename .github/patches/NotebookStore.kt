@@ -61,9 +61,33 @@ fun decodeNotebookIpynb(json: String, fallbackTitle: String): DeckNotebook {
                 rawSource.isJsonArray -> rawSource.asJsonArray.joinToString("") { it.asString }
                 else -> rawSource.asString
             }
+            val outputText = item.getAsJsonArray("outputs")?.joinToString("\\n") { outputRaw ->
+                val output = outputRaw.asJsonObject
+                val type = output.get("output_type")?.asString.orEmpty()
+                when (type) {
+                    "stream" -> output.get("text")?.let { value ->
+                        if (value.isJsonArray) value.asJsonArray.joinToString("") { it.asString } else value.asString
+                    }.orEmpty()
+                    "error" -> {
+                        val traceback = output.getAsJsonArray("traceback")
+                        traceback?.joinToString("\\n") { it.asString }
+                            ?: "${output.get("ename")?.asString.orEmpty()}: ${output.get("evalue")?.asString.orEmpty()}"
+                    }
+                    else -> {
+                        val data = output.getAsJsonObject("data")
+                        val plain = data?.get("text/plain")
+                        when {
+                            plain == null -> ""
+                            plain.isJsonArray -> plain.asJsonArray.joinToString("") { it.asString }
+                            else -> plain.asString
+                        }
+                    }
+                }
+            }.orEmpty()
             NotebookCell(
                 type = if (item.get("cell_type")?.asString == "markdown") "markdown" else "code",
-                source = source
+                source = source,
+                output = outputText
             )
         }
         return DeckNotebook(title = fallbackTitle.removeSuffix(".ipynb"), cells = cells.ifEmpty { listOf(NotebookCell()) })
