@@ -38,12 +38,19 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Extract uploaded project archive
+        shell: bash
+        run: |
+          if [ -f "LeafDeck-project.zip" ]; then
+            unzip -o "LeafDeck-project.zip" -d .
+          fi
+
       - name: Find project
         shell: bash
         run: |
           SETTINGS_FILE="$(find . -name settings.gradle.kts -not -path '*/.gradle/*' -print -quit)"
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "::error::settings.gradle.kts not found. Upload the contents of the LeafDeck project ZIP first."
+            echo "::error::settings.gradle.kts not found. Upload LeafDeck-project.zip to the repository root."
             exit 1
           fi
           echo "PROJECT_DIR=$(dirname "$SETTINGS_FILE")" >> "$GITHUB_ENV"
