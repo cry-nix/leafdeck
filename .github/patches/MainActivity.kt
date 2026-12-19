@@ -24,6 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.leafai.leafdeck.data.KaggleRepository
 import com.leafai.leafdeck.data.SecureStorage
+import com.leafai.leafdeck.data.NotebookStore
+import com.leafai.leafdeck.data.DeckNotebook
+import com.leafai.leafdeck.data.NotebookCell
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF0D1511)
@@ -38,7 +43,7 @@ class MainActivity : ComponentActivity() {
         val repo = KaggleRepository(storage)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Green, background = Bg, surface = Panel, onSurface = Color.White)) {
-                LeafDeckApp(storage, repo)
+                LeafDeckApp(storage, repo, NotebookStore(this))
             }
         }
     }
@@ -47,7 +52,7 @@ class MainActivity : ComponentActivity() {
 private enum class Page(val label: String) { Home("Home"), Notebook("Notebook"), Jobs("Jobs"), Data("Data"), Compute("Compute") }
 
 @Composable
-private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository) {
+private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebookStore: NotebookStore) {
     var page by remember { mutableStateOf(Page.Home) }
     var showAuth by remember { mutableStateOf(!storage.hasCredentials()) }
     var token by remember { mutableStateOf("") }
@@ -99,7 +104,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository) {
                         }
                     }
                 }
-                Page.Notebook -> NotebookEditor()
+                Page.Notebook -> NotebookEditor(notebookStore)
                 Page.Jobs -> {
                     Text("Training & jobs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Kaggle notebook versions and run information.", color = Muted)
@@ -141,34 +146,121 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository) {
 }
 
 @Composable
-private fun NotebookEditor() {
+private fun NotebookEditor(store: NotebookStore) {
     val context = LocalContext.current
-    var name by remember { mutableStateOf("Untitled notebook") }
-    var cells by remember { mutableStateOf(listOf("import torch\nimport numpy as np\n\nprint('Hello Kaggle')")) }
+    var notebooks by remember { mutableStateOf(store.list()) }
+    var current by remember {
+        mutableStateOf(notebooks.firstOrNull() ?: store.save(DeckNotebook()).also { notebooks = store.list() })
+    }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Saved on this device") }
+
+    fun persist(updated: DeckNotebook) {
+        current = store.save(updated)
+        notebooks = store.list()
+        message = "Saved on this device"
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Unable to read selected notebook")
+                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported notebook.ipynb"
+                persist(store.fromIpynb(json, name))
+            }.onFailure { message = "Import failed: ${it.message}" }
+        }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ipynb+json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(store.toIpynb(current)) }
+                    ?: error("Unable to create export file")
+                message = "Notebook exported"
+            }.onFailure { message = "Export failed: ${it.message}" }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Notebook workspace", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("A custom mobile notebook draft editor.", color = Muted)
-        OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notebook name") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { cells = cells + "" }, colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Bg)) { Icon(Icons.Default.Add, null); Text(" Code cell") }
-            OutlinedButton(onClick = { cells = cells + "# Markdown cell\n" }) { Text("Markdown") }
+        Text("Native Jupyter notebook editor · local autosave", color = Muted)
+        Box {
+            OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(current.title, modifier = Modifier.weight(1f), maxLines = 1)
+                Icon(Icons.Default.ExpandMore, null)
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                notebooks.forEach { notebook ->
+                    DropdownMenuItem(text = { Text(notebook.title) }, onClick = {
+                        current = notebook
+                        menuExpanded = false
+                    })
+                }
+                DropdownMenuItem(text = { Text("+ New notebook") }, onClick = {
+                    val created = store.save(DeckNotebook())
+                    notebooks = store.list()
+                    current = created
+                    menuExpanded = false
+                })
+            }
         }
-        cells.forEachIndexed { i, code ->
+        OutlinedTextField(
+            value = current.title,
+            onValueChange = { persist(current.copy(title = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Notebook title") },
+            singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { persist(current.copy(cells = current.cells + NotebookCell())) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Add, null); Text(" Code")
+            }
+            OutlinedButton(onClick = { persist(current.copy(cells = current.cells + NotebookCell(type = "markdown"))) }, modifier = Modifier.weight(1f)) {
+                Text("＋ Markdown")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "application/x-ipynb+json", "text/plain")) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileOpen, null); Text(" Import .ipynb")
+            }
+            OutlinedButton(onClick = { exportLauncher.launch(current.title.ifBlank { "notebook" }.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".ipynb") }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileDownload, null); Text(" Export")
+            }
+        }
+        Text(message, color = Green, fontSize = 12.sp)
+        current.cells.forEachIndexed { index, cell ->
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("CELL ${i + 1}", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { if (cells.size > 1) cells = cells.filterIndexed { index, _ -> index != i } }) { Icon(Icons.Default.Delete, null, tint = Muted) }
+                        Text(if (cell.type == "markdown") "MARKDOWN ${index + 1}" else "CODE ${index + 1}", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            if (current.cells.size > 1) persist(current.copy(cells = current.cells.filterIndexed { i, _ -> i != index }))
+                        }) { Icon(Icons.Default.Delete, null, tint = Muted) }
                     }
-                    OutlinedTextField(code, { value -> cells = cells.toMutableList().also { it[i] = value } }, modifier = Modifier.fillMaxWidth(), minLines = 5, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp), placeholder = { Text("Write Python…") })
-                    Text("Draft cell · not executed", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = cell.source,
+                        onValueChange = { value ->
+                            persist(current.copy(cells = current.cells.mapIndexed { i, old -> if (i == index) old.copy(source = value) else old }))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = if (cell.type == "markdown") 3 else 5,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                        placeholder = { Text(if (cell.type == "markdown") "Write Markdown…" else "Write Python…") }
+                    )
+                    if (cell.type == "code") {
+                        Text("Not run yet · submit the notebook to Kaggle to execute", color = Muted, fontSize = 11.sp)
+                    }
                 }
             }
         }
-        Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kaggle.com/code"))) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Bg)) {
-            Icon(Icons.Default.OpenInBrowser, null); Text(" Open Kaggle interactive notebook")
+        Button(
+            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kaggle.com/code"))) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Bg)
+        ) {
+            Icon(Icons.Default.OpenInBrowser, null); Text(" Open Kaggle interactive session")
         }
-        Text("This editor currently drafts cells locally. Live cell execution requires an interactive Kaggle session connection; it is not simulated.", color = Muted, fontSize = 12.sp)
+        Text("Notebooks are stored privately on this device and can be imported/exported as standard .ipynb files. Remote execution, accelerator selection and run monitoring are being connected separately; this editor does not fake cell execution.", color = Muted, fontSize = 12.sp)
     }
 }
 
