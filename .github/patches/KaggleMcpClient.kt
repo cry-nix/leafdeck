@@ -19,6 +19,8 @@ class KaggleMcpClient(private val storage: SecureStorage) {
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
     private var nextId = 1
+    private var sessionId: String? = null
+    private var initialized = false
 
     private fun bearer(): String = storage.token()?.trim()
         ?.takeIf { it.isNotBlank() }
@@ -43,9 +45,11 @@ class KaggleMcpClient(private val storage: SecureStorage) {
             .url("https://www.kaggle.com/mcp")
             .header("Authorization", "Bearer ${bearer()}")
             .header("Accept", "application/json, text/event-stream")
+            .apply { sessionId?.let { header("MCP-Session-Id", it) } }
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->
+            response.header("MCP-Session-Id")?.let { sessionId = it }
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) error("Kaggle MCP HTTP ${response.code}: ${text.take(700)}")
             val envelope = parseResponse(text)
@@ -54,7 +58,37 @@ class KaggleMcpClient(private val storage: SecureStorage) {
         }
     }
 
+    private suspend fun ensureInitialized() {
+        if (initialized) return
+        rpc("initialize", JsonObject().apply {
+            addProperty("protocolVersion", "2025-03-26")
+            add("capabilities", JsonObject())
+            add("clientInfo", JsonObject().apply {
+                addProperty("name", "Leaf Deck Android")
+                addProperty("version", "0.3.0")
+            })
+        })
+        val notification = JsonObject().apply {
+            addProperty("jsonrpc", "2.0")
+            addProperty("method", "notifications/initialized")
+        }
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("https://www.kaggle.com/mcp")
+                .header("Authorization", "Bearer ${bearer()}")
+                .header("Accept", "application/json, text/event-stream")
+                .apply { sessionId?.let { header("MCP-Session-Id", it) } }
+                .post(notification.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Kaggle MCP initialization failed: HTTP ${response.code}")
+            }
+        }
+        initialized = true
+    }
+
     suspend fun callTool(name: String, request: JsonObject): JsonObject {
+        ensureInitialized()
         val args = JsonObject().apply { add("request", request) }
         val result = rpc("tools/call", JsonObject().apply {
             addProperty("name", name)
