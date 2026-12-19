@@ -104,7 +104,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                         }
                     }
                 }
-                Page.Notebook -> NotebookEditor(notebookStore)
+                Page.Notebook -> NotebookEditor(notebookStore, repo)
                 Page.Jobs -> {
                     Text("Training & jobs", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Kaggle notebook versions and run information.", color = Muted)
@@ -146,7 +146,7 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
 }
 
 @Composable
-private fun NotebookEditor(store: NotebookStore) {
+private fun NotebookEditor(store: NotebookStore, repo: KaggleRepository) {
     val context = LocalContext.current
     var notebooks by remember { mutableStateOf(store.list()) }
     var current by remember {
@@ -154,6 +154,11 @@ private fun NotebookEditor(store: NotebookStore) {
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Saved on this device") }
+    var kaggleOwner by remember { mutableStateOf("") }
+    var accelerator by remember { mutableStateOf("CPU") }
+    var acceleratorMenu by remember { mutableStateOf(false) }
+    var publishing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     fun persist(updated: DeckNotebook) {
         current = store.save(updated)
@@ -226,6 +231,30 @@ private fun NotebookEditor(store: NotebookStore) {
             OutlinedButton(onClick = { exportLauncher.launch(current.title.ifBlank { "notebook" }.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".ipynb") }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.FileDownload, null); Text(" Export")
             }
+        }
+        OutlinedTextField(value = kaggleOwner, onValueChange = { kaggleOwner = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kaggle username (for publishing)") }, singleLine = true)
+        Box {
+            OutlinedButton(onClick = { acceleratorMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Accelerator: $accelerator", modifier = Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null) }
+            DropdownMenu(expanded = acceleratorMenu, onDismissRequest = { acceleratorMenu = false }) {
+                listOf("CPU", "NvidiaTeslaT4", "TpuV5E8").forEach { choice -> DropdownMenuItem(text = { Text(choice) }, onClick = { accelerator = choice; acceleratorMenu = false }) }
+            }
+        }
+        Button(enabled = !publishing && kaggleOwner.isNotBlank() && current.title.trim().length >= 5, onClick = {
+            scope.launch {
+                publishing = true
+                message = "Submitting notebook version to Kaggle…"
+                repo.pushNotebook(current, kaggleOwner, if (accelerator == "CPU") "" else accelerator).fold(
+                    onSuccess = { result -> persist(current.copy(kaggleRef = result.ref)); message = "Submitted " + result.ref + " · version " + result.version },
+                    onFailure = { message = "Publish failed: " + it.message }
+                )
+                publishing = false
+            }
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Bg)) { Icon(Icons.Default.CloudUpload, null); Text(if (publishing) "Submitting…" else " Save & run on Kaggle") }
+        current.kaggleRef?.let { ref ->
+            Text("Linked Kaggle notebook: $ref", color = Green, fontSize = 12.sp)
+            OutlinedButton(enabled = !publishing, onClick = {
+                scope.launch { publishing = true; repo.kernelStatus(ref).fold(onSuccess = { message = "Kaggle status: " + it }, onFailure = { message = "Status check failed: " + it.message }); publishing = false }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Refresh remote run status") }
         }
         Text(message, color = Green, fontSize = 12.sp)
         current.cells.forEachIndexed { index, cell ->
