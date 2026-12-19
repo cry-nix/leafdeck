@@ -55,6 +55,13 @@ jobs:
           fi
           echo "PROJECT_DIR=$(dirname "$SETTINGS_FILE")" >> "$GITHUB_ENV"
 
+      - name: Apply Kaggle API fixes
+        shell: bash
+        run: |
+          mkdir -p "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data"
+          cp .github/patches/KaggleApi.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleApi.kt"
+          cp .github/patches/KaggleRepository.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleRepository.kt"
+
       - name: Build debug APK
         run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace assembleDebug
 
