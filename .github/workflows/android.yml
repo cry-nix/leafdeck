@@ -68,6 +68,9 @@ jobs:
           cp .github/patches/MainActivity.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/MainActivity.kt"
           cp .github/patches/Models.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/domain/Models.kt"
           cp .github/patches/NotebookStore.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/NotebookStore.kt"
+          cp .github/patches/KaggleMonitorWorker.kt "$PROJECT_DIR/app/src/main/java/com/leafai/leafdeck/data/KaggleMonitorWorker.kt"
+          cp .github/patches/app-build.gradle.kts "$PROJECT_DIR/app/build.gradle.kts"
+          cp .github/patches/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
       - name: Build debug APK
         run: gradle -p "$PROJECT_DIR" --no-daemon --stacktrace assembleDebug
