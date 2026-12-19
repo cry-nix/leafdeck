@@ -13,7 +13,8 @@ interface KaggleApi {
     @GET("kernels/list")
     suspend fun listKernels(
         @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
+        @Query("pageSize") pageSize: Int = 20,
+        @Query("group") group: String = "profile"
     ): Response<ResponseBody>
 
     @GET("datasets/list")
