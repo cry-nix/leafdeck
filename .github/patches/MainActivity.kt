@@ -123,17 +123,19 @@ private fun LeafDeckApp(storage: SecureStorage, repo: KaggleRepository, notebook
                 }
                 Page.Compute -> {
                     Text("Compute", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text("Configure accelerators in Kaggle notebook settings before submitting a version.", color = Muted)
+                    Text("Choose the accelerator for each notebook before submitting a run.", color = Muted)
                     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Accelerator options", color = Green, fontWeight = FontWeight.Bold)
-                            listOf("CPU", "GPU (availability depends on Kaggle account)", "TPU (availability depends on notebook and account)").forEach { Text("• $it", color = Muted) }
-                            Text("Leaf Deck will show the selected setting when Kaggle exposes it. This screen does not claim to change remote settings yet.", color = Muted, fontSize = 12.sp)
-                            OutlinedButton(onClick = { openKaggle() }) { Text("Open Kaggle settings") }
+                            Text("Available Kaggle machine shapes", color = Green, fontWeight = FontWeight.Bold)
+                            Text("CPU · no accelerator", color = Muted)
+                            Text("NvidiaTeslaT4 · GPU (account quota and availability apply)", color = Muted)
+                            Text("TpuV5E8 · TPU (account quota and availability apply)", color = Muted)
+                            Text("The server decides whether your account can receive the selected machine. A successful submission does not guarantee accelerator availability.", color = Muted, fontSize = 12.sp)
                         }
                     }
-                    Text("Background execution", fontWeight = FontWeight.Bold)
-                    Text("Training runs execute on Kaggle after a version is submitted. Closing Leaf Deck does not stop a remote run. Background status monitoring and notifications are a next implementation phase.", color = Muted)
+                    Text("Background training", fontWeight = FontWeight.Bold)
+                    Text("Kaggle runs execute remotely, so leaving Leaf Deck does not stop a submitted run. Open a linked notebook in the Notebook tab and enable background monitoring to receive a completion notification.", color = Muted)
+                    OutlinedButton(onClick = { page = Page.Notebook }, modifier = Modifier.fillMaxWidth()) { Text("Open notebook workspace") }
                 }
             }
         }
@@ -318,8 +320,5 @@ private fun DataPanel(value: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
         Text(value, Modifier.fillMaxWidth().padding(16.dp), color = Muted, fontSize = 12.sp)
     }
-}
-
-private fun openKaggle() {
 }
 
