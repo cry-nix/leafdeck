@@ -117,8 +117,18 @@ fun encodeNotebookIpynb(notebook: DeckNotebook): String {
         cell.source.split(Regex("(?<=\\n)")).forEach { source.add(it) }
         item.add("source", source)
         if (cell.type == "code") {
-            item.addProperty("execution_count", null as String?)
-            item.add("outputs", JsonArray())
+            val outputs = JsonArray()
+            if (cell.output.isNotBlank()) {
+                val output = JsonObject()
+                output.addProperty("output_type", "stream")
+                output.addProperty("name", "stdout")
+                val textLines = JsonArray()
+                cell.output.split(Regex("(?<=\\n)")).forEach { textLines.add(it) }
+                output.add("text", textLines)
+                outputs.add(output)
+            }
+            item.addProperty("execution_count", if (cell.output.isBlank()) null as Int? else 1)
+            item.add("outputs", outputs)
         }
         cells.add(item)
     }
